@@ -4,8 +4,10 @@ Ultra-Clean, Zero-Icon, Single-Button Step-by-Step CAPTCHA Bot Demo (SSRC-II'202
 Splits Step 2 into crystal-clear individual clicks (0 -> 1 -> 2 -> 3 steps to background match -> text match).
 """
 
+import argparse
 import base64
 import io
+import webbrowser
 import json
 import os
 import threading
@@ -37,20 +39,45 @@ SHIFTS = [(dx, dy) for dx in range(-6, 7) for dy in range(-4, 5)]
 _OCR_LOCK = threading.Lock()
 _OCR = ddddocr.DdddOcr(show_ad=False)
 
-_MANIFEST_PATH = DATA_DIR / "manifest.json"
-_MANIFEST = json.loads(_MANIFEST_PATH.read_text(encoding="utf-8")) if _MANIFEST_PATH.exists() else []
-_SAMPLES = [
-    {
-        "idx": i + 1,
-        "file": m["file"],
-        "answer": m["answer"],
-        "width": m.get("width", 300),
-        "height": m.get("height", 150),
-    }
-    for i, m in enumerate(_MANIFEST)
-    if (DATA_DIR / m["file"]).exists()
-]
-_SAMPLE_MAP = {s["file"]: s for s in _SAMPLES}
+def load_samples(data_dir: Path):
+    """Load sample list from manifest.json, or discover *.gif files if no manifest exists."""
+    manifest_path = data_dir / "manifest.json"
+    samples = []
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for i, m in enumerate(manifest):
+            fname = m["file"]
+            if (data_dir / fname).exists():
+                samples.append(
+                    {
+                        "idx": i + 1,
+                        "file": fname,
+                        "answer": m.get("answer", ""),
+                        "width": m.get("width", 300),
+                        "height": m.get("height", 150),
+                    }
+                )
+    elif data_dir.exists():
+        for i, gif_path in enumerate(sorted(data_dir.glob("*.gif"))):
+            samples.append(
+                {
+                    "idx": i + 1,
+                    "file": gif_path.name,
+                    "answer": "",
+                    "width": 300,
+                    "height": 150,
+                }
+            )
+    return samples, {s["file"]: s for s in samples}
+
+
+def configure_data_dir(data_dir: Path):
+    global DATA_DIR, _SAMPLES, _SAMPLE_MAP
+    DATA_DIR = data_dir.resolve()
+    _SAMPLES, _SAMPLE_MAP = load_samples(DATA_DIR)
+
+
+_SAMPLES, _SAMPLE_MAP = load_samples(DATA_DIR)
 
 
 def _img_to_b64(img: Image.Image) -> str:
@@ -991,10 +1018,53 @@ class DemoHandler(BaseHTTPRequestHandler):
         return self._send_json({"ok": False, "error": "Not found"}, 404)
 
 
-if __name__ == "__main__":
-    print(f"CAPTCHA Ultra-Clean Zero-Icon Demo on http://{HOST}:{PORT} ({len(_SAMPLES)} samples)", flush=True)
-    server = ThreadingHTTPServer((HOST, PORT), DemoHandler)
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Step-by-step Motion-Noise CAPTCHA Bot Demo server"
+    )
+    parser.add_argument(
+        "--host",
+        default=HOST,
+        help=f"Bind address (default: {HOST} or DEMO_HOST env)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=PORT,
+        help=f"HTTP port (default: {PORT} or DEMO_PORT env)",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=DATA_DIR,
+        help=f"Directory containing sample GIFs / manifest.json (default: {DATA_DIR})",
+    )
+    parser.add_argument(
+        "--open",
+        action="store_true",
+        help="Open the demo URL in the default web browser on startup",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    configure_data_dir(args.data_dir)
+    url = f"http://{args.host}:{args.port}"
+    print(
+        f"WAU Motion-Noise CAPTCHA Demo on {url} ({len(_SAMPLES)} samples from {DATA_DIR})",
+        flush=True,
+    )
+    server = ThreadingHTTPServer((args.host, args.port), DemoHandler)
+    if args.open:
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

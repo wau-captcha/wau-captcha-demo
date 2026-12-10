@@ -14,4 +14,4 @@ export DEMO_HOST="${DEMO_HOST:-127.0.0.1}"
 export DEMO_PORT="${DEMO_PORT:-8085}"
 
 echo "[2/2] Starting demo at http://${DEMO_HOST}:${DEMO_PORT}"
-exec .venv/bin/python app.py
+exec .venv/bin/python app.py "$@"
