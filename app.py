@@ -87,19 +87,19 @@ def _img_to_b64(img: Image.Image) -> str:
 
 
 def load_gif_frames(src, max_frames=2):
-    im = Image.open(src)
     rgb_frames = []
     packed_frames = []
-    for idx in range(max_frames):
-        try:
-            im.seek(idx)
-        except EOFError:
-            break
-        rgb = np.array(im.convert("RGB"), dtype=np.uint8)
-        rgb_frames.append(rgb)
-        u32 = rgb.astype(np.uint32)
-        packed = (u32[:, :, 0] << 16) | (u32[:, :, 1] << 8) | u32[:, :, 2]
-        packed_frames.append(packed)
+    with Image.open(src) as im:
+        for idx in range(max_frames):
+            try:
+                im.seek(idx)
+            except EOFError:
+                break
+            rgb = np.array(im.convert("RGB"), dtype=np.uint8)
+            rgb_frames.append(rgb)
+            u32 = rgb.astype(np.uint32)
+            packed = (u32[:, :, 0] << 16) | (u32[:, :, 1] << 8) | u32[:, :, 2]
+            packed_frames.append(packed)
     return rgb_frames, packed_frames
 
 
